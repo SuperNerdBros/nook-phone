@@ -372,6 +372,25 @@ export const searchAcnhItems = async (query: string, category?: string) => {
   }
 };
 
+export const verifyNookAgeGate = async (birthMonth: number, birthYear: number): Promise<{ ok: boolean; error?: string }> => {
+  try {
+    const root = window.wpApiSettings?.root || '/wp-json/';
+    const res = await fetch(`${root}xophz/v1/nook-phone/age-gate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ birth_month: birthMonth, birth_year: birthYear })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data.message || 'We are unable to complete registration at this time.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Unable to verify eligibility right now.' };
+  }
+};
+
 export const fetchPatreonAuthUrl = async (returnUrl?: string) => {
   try {
     const root = window.wpApiSettings?.root || '/wp-json/';

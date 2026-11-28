@@ -6,13 +6,19 @@
   import NookAppIcon from "../atoms/NookAppIcon.svelte";
   import cellularStatusImg from "@/assets/img/cellular_status.png";
   import { resolveAssetUrl } from "@/lib/utils";
-  import { fetchPatreonAuthUrl, isProUser } from "@/lib/api";
+  import { fetchPatreonAuthUrl, isProUser, verifyNookAgeGate } from "@/lib/api";
   import { onMount } from "svelte";
 
   const ctx = getPhoneContext();
 
   let authUrl = $state("");
   let isPro = $state(false);
+  let showAgePrompt = $state(false);
+  let birthMonth = $state("");
+  let birthYear = $state("");
+  let ageError = $state<string | null>(null);
+  let isVerifyingAge = $state(false);
+  const currentYear = new Date().getUTCFullYear();
   let systemStats = $state({
     memberSince: "Loading...",
     postCount: 0,
@@ -35,15 +41,39 @@
   });
 
   const handleClose = () => {
+    showAgePrompt = false;
+    ageError = null;
     ctx.showPremiumUpsell = false;
   };
 
   const handleSubscribe = () => {
-    if (authUrl) {
-      window.location.href = authUrl;
-    } else {
+    if (!authUrl) {
       window.open("https://www.patreon.com/cw/NookPhone", "_blank");
+      return;
     }
+    showAgePrompt = true;
+    ageError = null;
+  };
+
+  const handleConfirmAgeAndSubscribe = async () => {
+    const parsedMonth = Number.parseInt(birthMonth, 10);
+    const parsedYear = Number.parseInt(birthYear, 10);
+    const hasValidBirthDate =
+      Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12 &&
+      Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= currentYear;
+    if (!hasValidBirthDate) {
+      ageError = "Please enter your date of birth to continue.";
+      return;
+    }
+    isVerifyingAge = true;
+    ageError = null;
+    const res = await verifyNookAgeGate(parsedMonth, parsedYear);
+    isVerifyingAge = false;
+    if (!res.ok) {
+      ageError = res.error || "We are unable to complete registration at this time.";
+      return;
+    }
+    window.location.href = authUrl;
   };
 </script>
 
@@ -282,19 +312,39 @@
         </p>
       </div>
 
-      <button
-        onclick={handleSubscribe}
-        class="w-full bg-gradient-to-r from-[#61b948] to-[#4a9e35] hover:from-[#52a13b] hover:to-[#3f8c2d] text-white font-black text-[15px] py-4 rounded-2xl cursor-pointer transition-all active:scale-[0.97] border-0 shadow-lg flex items-center justify-center gap-2"
-        style="box-shadow: 0 4px 14px rgba(97, 185, 72, 0.4);"
-      >
-        <img
-          src={resolveAssetUrl(cellularStatusImg)}
-          alt=""
-          class="h-5 w-auto object-contain brightness-0 invert"
-        />
-        + Checkout with Patreon
-        <ChevronRight class="w-4 h-4 opacity-70" />
-      </button>
+      {#if showAgePrompt}
+        <div class="bg-white border border-[#e2dec9] rounded-2xl p-3 mb-2 space-y-2 text-left">
+          <p class="text-[11px] font-extrabold text-[#3d3a32] m-0">Date of Birth</p>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="number" min="1" max="12" bind:value={birthMonth} placeholder="Month (1-12)" autocomplete="bday-month" class="w-full px-2.5 py-2 rounded-xl bg-[#faf8f0] border border-[#dcd7c0] text-xs font-bold text-[#3d3a32]" />
+            <input type="number" min="1900" max={currentYear} bind:value={birthYear} placeholder="Year (YYYY)" autocomplete="bday-year" class="w-full px-2.5 py-2 rounded-xl bg-[#faf8f0] border border-[#dcd7c0] text-xs font-bold text-[#3d3a32]" />
+          </div>
+          {#if ageError}
+            <p class="text-[11px] text-red-600 font-bold m-0">{ageError}</p>
+          {/if}
+          <button
+            onclick={handleConfirmAgeAndSubscribe}
+            disabled={isVerifyingAge}
+            class="w-full bg-gradient-to-r from-[#61b948] to-[#4a9e35] text-white font-black text-[13px] py-2.5 rounded-xl cursor-pointer border-0"
+          >
+            {isVerifyingAge ? "Continuing..." : "Continue to Patreon"}
+          </button>
+        </div>
+      {:else}
+        <button
+          onclick={handleSubscribe}
+          class="w-full bg-gradient-to-r from-[#61b948] to-[#4a9e35] hover:from-[#52a13b] hover:to-[#3f8c2d] text-white font-black text-[15px] py-4 rounded-2xl cursor-pointer transition-all active:scale-[0.97] border-0 shadow-lg flex items-center justify-center gap-2"
+          style="box-shadow: 0 4px 14px rgba(97, 185, 72, 0.4);"
+        >
+          <img
+            src={resolveAssetUrl(cellularStatusImg)}
+            alt=""
+            class="h-5 w-auto object-contain brightness-0 invert"
+          />
+          + Checkout with Patreon
+          <ChevronRight class="w-4 h-4 opacity-70" />
+        </button>
+      {/if}
 
       <button
         onclick={handleClose}

@@ -3,13 +3,19 @@
   import { fly, fade } from 'svelte/transition';
   import nookState from '@/lib/nookState.svelte';
   import { getPhoneContext } from '../organisms/phoneContext.svelte';
-  import { isProUser, fetchPatreonAuthUrl } from '@/lib/api';
+  import { isProUser, fetchPatreonAuthUrl, verifyNookAgeGate } from '@/lib/api';
   import { onMount } from 'svelte';
   import { playSound } from '@/lib/audio';
 
   const ctx = getPhoneContext();
   let isPro = $state(false);
   let authUrl = $state('');
+  let showAgePrompt = $state(false);
+  let birthMonth = $state('');
+  let birthYear = $state('');
+  let ageError = $state<string | null>(null);
+  let isVerifyingAge = $state(false);
+  const currentYear = new Date().getUTCFullYear();
 
   let showPinPad = $state(false);
   let enteredPin = $state('');
@@ -22,11 +28,33 @@
 
   function handlePatreonLogin() {
     playSound('click', !nookState.settings.soundEffects);
-    if (authUrl) {
-      window.location.href = authUrl;
-    } else {
+    if (!authUrl) {
       alert("Patreon authentication is currently unavailable. Please contact the administrator.");
+      return;
     }
+    showAgePrompt = true;
+    ageError = null;
+  }
+
+  async function handleConfirmAgeAndLogin() {
+    const parsedMonth = Number.parseInt(birthMonth, 10);
+    const parsedYear = Number.parseInt(birthYear, 10);
+    const hasValidBirthDate =
+      Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12 &&
+      Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= currentYear;
+    if (!hasValidBirthDate) {
+      ageError = 'Please enter your date of birth to continue.';
+      return;
+    }
+    isVerifyingAge = true;
+    ageError = null;
+    const res = await verifyNookAgeGate(parsedMonth, parsedYear);
+    isVerifyingAge = false;
+    if (!res.ok) {
+      ageError = res.error || 'We are unable to complete registration at this time.';
+      return;
+    }
+    window.location.href = authUrl;
   }
 
   function handleUnlockClick() {
@@ -170,12 +198,32 @@
             <p class="text-[11px] text-[#5c3a21]/80 font-bold mt-1 mb-4 leading-snug">
               Unlock the full potential of your NookPhone with a Pro account!
             </p>
-            <button
-              onclick={handlePatreonLogin}
-              class="w-full bg-[#FF424D] text-white border-0 py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-[#e63c45] active:scale-95 transition-all cursor-pointer"
-            >
-              <LogIn class="w-3.5 h-3.5" /> Connect with Patreon
-            </button>
+            {#if showAgePrompt}
+              <div class="w-full space-y-2 text-left">
+                <p class="text-[11px] font-extrabold text-[#5c3a21] m-0">Date of Birth</p>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <input type="number" min="1" max="12" bind:value={birthMonth} placeholder="Month (1-12)" autocomplete="bday-month" class="w-full px-2 py-1.5 rounded-xl bg-white border border-[#d99c45] text-xs font-bold text-[#5c3a21]" />
+                  <input type="number" min="1900" max={currentYear} bind:value={birthYear} placeholder="Year (YYYY)" autocomplete="bday-year" class="w-full px-2 py-1.5 rounded-xl bg-white border border-[#d99c45] text-xs font-bold text-[#5c3a21]" />
+                </div>
+                {#if ageError}
+                  <p class="text-[10px] text-red-800 font-bold m-0">{ageError}</p>
+                {/if}
+                <button
+                  onclick={handleConfirmAgeAndLogin}
+                  disabled={isVerifyingAge}
+                  class="w-full bg-[#FF424D] text-white border-0 py-2 px-3 rounded-2xl font-black text-xs cursor-pointer"
+                >
+                  {isVerifyingAge ? 'Continuing...' : 'Continue to Patreon'}
+                </button>
+              </div>
+            {:else}
+              <button
+                onclick={handlePatreonLogin}
+                class="w-full bg-[#FF424D] text-white border-0 py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-[#e63c45] active:scale-95 transition-all cursor-pointer"
+              >
+                <LogIn class="w-3.5 h-3.5" /> Connect with Patreon
+              </button>
+            {/if}
           </div>
         </div>
       {/if}
